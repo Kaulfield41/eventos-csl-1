@@ -114,6 +114,22 @@ function pareceMomentoConocido(normalizada: string): boolean {
 }
 
 /**
+ * Como pareceMomentoConocido, pero solo la coincidencia exacta o por prefijo (sin el
+ * `.includes()` genérico) — la señal fuerte que de verdad significa "esta línea ES un
+ * momento conocido", usada para saltarse el límite de 8 palabras (ver esMomento, y el
+ * guard de la coma ahí mismo). Bug real (ficha 10.10.26): "Recepción de Invitados (320
+ * Invitados) Empezamos a tocar a las 12:20h" es el título real pegado a una nota de
+ * horario en el mismo párrafo en negrita — 12 palabras, por encima del límite, aunque
+ * empiece exactamente por un momento conocido. El límite de 8 palabras solo tiene
+ * sentido como guarda cuando la ÚNICA señal es la negrita (sin vocabulario) — si ya hay
+ * coincidencia de vocabulario por prefijo, es una señal demasiado fuerte para
+ * descartarla solo por la longitud.
+ */
+function empiezaConMomentoConocido(normalizada: string): boolean {
+  return MOMENTOS_CONOCIDOS.some((m) => normalizada === m || normalizada.startsWith(m + " "));
+}
+
+/**
  * Una obra puede titularse igual que un momento real (ej. la pieza "Aleluya" vs. el
  * momento litúrgico "Aleluya"): si la línea lleva coma y el último trozo es un compositor
  * de verdad (termina como un nombre, y ese trozo en sí NO es otro momento conocido — para
@@ -142,8 +158,17 @@ function pareceObraConCompositor(lineaOriginal: string): boolean {
  */
 function esMomento(lineaOriginal: string, normalizada: string, negrita: boolean): boolean {
   if (CARACTERES_COMILLA.test(lineaOriginal)) return false;
-  if (normalizada.split(" ").length > 8) return false;
   if (pareceObraConCompositor(lineaOriginal)) return false;
+  // El salto del límite de 8 palabras (empiezaConMomentoConocido) solo vale sin coma:
+  // una nota larga puede empezar igual que un momento genérico de una sola palabra
+  // ("Entrada", "Salida") y seguir con una explicación real, no con un título — bug
+  // real (ficha 05.10.26): "Entrada por calle de la Basílica, lateral derecho de la
+  // iglesia. Abren media hora antes..." (negrita) no es el momento "Entrada", es una
+  // indicación de logística. El título real pegado a una nota ("Recepción de
+  // Invitados (320 Invitados) Empezamos a tocar...") nunca lleva coma en las fichas
+  // reales de este proyecto — la coma sí la lleva casi siempre una nota aparte.
+  if (!lineaOriginal.includes(",") && empiezaConMomentoConocido(normalizada)) return true;
+  if (normalizada.split(" ").length > 8) return false;
   if (pareceMomentoConocido(normalizada)) return true;
   return negrita;
 }

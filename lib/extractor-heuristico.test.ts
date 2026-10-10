@@ -149,6 +149,43 @@ describe("MARCADORES_CABECERA — regresión: 'Oficiará D. Pablo' (bug real de 
   });
 });
 
+describe("empiezaConMomentoConocido — regresión: 'Recepción de Invitados (320...) Empezamos a tocar...' (bug real de producción, 2026-10-10)", () => {
+  it("un momento conocido con una nota de horario pegada en el mismo párrafo (>8 palabras) se reconoce igual", () => {
+    // Bug real: "Recepción de Invitados (320 Invitados) Empezamos a tocar a las
+    // 12:20h" (negrita) son 12 palabras — por encima del límite de 8 — pero empieza
+    // exactamente por el momento conocido "Recepción de Invitados". Antes el límite de
+    // 8 palabras se comprobaba ANTES que el vocabulario y rechazaba la línea entera.
+    const evento = extraerEventoHeuristico([
+      l("Recepción de Invitados (320 Invitados) Empezamos a tocar a las 12:20h", true),
+      l("Gloria sei dir gesungen, J.S.Bach"),
+      l("Entrada del Novio", true),
+    ]);
+    expect(evento.momentos.map((m) => m.nombre)).toEqual([
+      "Recepción de Invitados (320 Invitados) Empezamos a tocar a las 12:20h",
+      "Entrada del Novio",
+    ]);
+    expect(evento.momentos[0].obras).toEqual([
+      { titulo: "Gloria sei dir gesungen", compositor: "J.S.Bach" },
+    ]);
+  });
+
+  it("una nota larga con coma que empieza igual que un momento genérico de una sola palabra NO se reconoce (bug real, ficha 05.10.26)", () => {
+    // Bug real (contrario al anterior): "Entrada por calle de la Basílica, lateral
+    // derecho de la iglesia. Abren media hora antes a menos que se solicite al
+    // párroco." (negrita) empieza por el momento genérico "Entrada", pero es una nota
+    // de logística con coma, no un título — sin el guard de la coma, el salto del
+    // límite de 8 palabras la colaba como momento.
+    const evento = extraerEventoHeuristico([
+      l(
+        "Entrada por calle de la Basílica, lateral derecho de la iglesia. Abren media hora antes a menos que se solicite al párroco.",
+        true,
+      ),
+      l("Recepción de feligreses", true),
+    ]);
+    expect(evento.momentos.map((m) => m.nombre)).toEqual(["Recepción de feligreses"]);
+  });
+});
+
 describe("pareceObraConCompositor — regresión: 'Aleluya, Misa Coral en Re, F. Palazón' (bug de esta sesión)", () => {
   it("una obra titulada igual que un momento (con compositor) no se confunde con el momento", () => {
     const evento = extraerEventoHeuristico([
