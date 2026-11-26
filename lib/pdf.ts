@@ -123,6 +123,17 @@ export async function extraerLineasPdf(buffer: Buffer): Promise<LineaFicha[]> {
   // Build "legacy": pensado para Node, sin asumir que exista window/DOM (al revés que
   // el build por defecto, orientado al navegador).
   const pdfjs: typeof import("pdfjs-dist/types/src/pdf") = await import("pdfjs-dist/legacy/build/pdf.mjs");
+
+  // Sin esto, pdf.js intenta cargar su "worker" en Node con un import relativo
+  // ("./pdf.worker.mjs", calculado dentro de la propia librería, no por este código) —
+  // el empaquetado automático de la función de Netlify no lo detecta porque no hay
+  // ningún import literal a ese archivo en todo el proyecto, y la carga falla en
+  // producción ("Setting up fake worker failed"), aunque funcione en local. Importar
+  // aquí el worker, con la misma ruta literal que sí se puede rastrear, hace que pdf.js
+  // lo use directamente sin tener que cargarlo él mismo luego (ver, al final de ese
+  // archivo, `globalThis.pdfjsWorker = { WorkerMessageHandler }`).
+  await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
+
   const documento = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
 
   const lineas: LineaFicha[] = [];
