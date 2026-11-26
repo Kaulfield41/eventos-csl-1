@@ -83,6 +83,36 @@ es lo mínimo para no dejarla abierta a cualquiera.
   (`/estadisticas`, `guardarEventoHistorial` en `lib/store.ts`) y se quitaron — las
   estadísticas del negocio vivirán en otra app aparte. No reintroducir esa persistencia
   sin comprobar que esto sigue siendo así.
+- **Fichas en PDF** (`lib/pdf.ts`): desde que el jefe pasó de mandar las fichas por
+  email a WhatsApp, llegan como PDF en vez de `.docx`/`.doc` — `app/api/extraer/route.ts`
+  acepta las tres extensiones y usa `extraerLineasPdf` para las `.pdf`. Un PDF no tiene
+  `<w:b/>`, así que la negrita se detecta mirando si el `BaseFont` de la fuente de cada
+  trozo de texto contiene "Bold" (`pdf-lib`, leyendo `/Resources/Font` de la página
+  directamente) — misma técnica que `pdftotext`/`pdfplumber`. El texto posicionado lo da
+  `pdfjs-dist` (build `legacy`, pensado para Node); el nombre de fuente interno que pdf.js
+  asigna a cada trozo (`g_d0_fN`) se corresponde, por ORDEN (no por nombre), con la fuente
+  Nª del diccionario `/Resources/Font` — con una guarda de deduplicación por si dos claves
+  del diccionario apuntan al mismo objeto de fuente (no visto en fichas reales de Word,
+  sí al construir el fixture de test sintético). Límite conocido, no arreglable desde
+  aquí: alguna ficha PDF de origen tiene mal declarada su tabla de caracteres
+  (ToUnicode) y esas líneas salen ilegibles tanto con esto como con `pdftotext` — se
+  corrige a mano en la revisión, igual que cualquier otro fallo de la heurística.
+  **Dos trampas reales de despliegue específicas de `pdfjs-dist` en la función de
+  Netlify** (funcionaban en local con `netlify dev` y fallaban solo en producción):
+  1. Next empaqueta `pdfjs-dist` entero en un chunk de Turbopack por defecto, y esa
+     librería carga otros archivos suyos con rutas que ese empaquetado no rastrea bien
+     → `next.config.ts` lo marca en `serverExternalPackages` para que se use tal cual
+     desde `node_modules`.
+  2. Aun así, pdf.js intenta cargar su "worker" en Node con un import relativo
+     calculado DENTRO de la propia librería (`./pdf.worker.mjs`), que ningún import
+     literal de este proyecto menciona — el rastreo de archivos de la función no tiene
+     manera de saber que hace falta, así que no lo incluye ("Setting up fake worker
+     failed"). `lib/pdf.ts` importa ese worker explícitamente (con la misma ruta
+     literal, para que sí se rastree) antes de llamar a `getDocument`.
+  Para comprobar este tipo de problema de empaquetado SIN gastar créditos de deploy:
+  `netlify build` (sin `--prod`) genera el `.zip` real de la función en
+  `.netlify/functions/` — se puede descomprimir y mirar si el archivo que falta está
+  ahí, antes de desplegar de verdad.
 - **Quedan dos menciones a "alborada" en el código, y son intencionadas** (el resto
   del repo ya se genericizó al hacerlo público):
   - Los nombres de los stores en `lib/store.ts` (prefijo `alborada-`) son claves

@@ -9,7 +9,7 @@ esta app añade el emparejamiento con partituras reales y la generación del `.4
 
 ## Cómo funciona
 
-1. **Sube la ficha** (`.docx` o `.doc`) del evento.
+1. **Sube la ficha** (`.docx`, `.doc` o `.pdf` — las fichas por WhatsApp llegan así) del evento.
 2. El texto se extrae y, **por defecto, se analiza por reglas** (`lib/extractor-heuristico.ts`):
    sin ninguna IA, sin coste, sin necesitar clave de ningún tipo — usa que los "momentos"
    de una boda/funeral salen de un vocabulario bastante cerrado, y que las obras casi
@@ -94,6 +94,7 @@ npx tsx scripts/test-doc.ts "ruta/a/una/ficha.doc"       # extracción de texto 
 npx tsx scripts/test-matching.ts                          # emparejamiento obra -> partitura y XML .4ss
 npx tsx scripts/test-cabecera.ts "ruta/a/una/ficha.docx" # tipo_evento/fecha/hora extraídos de la cabecera
 npx tsx scripts/test-ficha-pdf.ts "ruta/a/una/ficha.docx" # genera el PDF-resumen de una ficha real
+npx tsx scripts/test-heuristico.ts "ruta/a/una/ficha.pdf" # extracción heurística completa; también acepta .docx/.doc
 ```
 
 ## Agente de correo (opcional)
