@@ -87,12 +87,16 @@ describe("negrita dentro del programa — regresión: 'La Paz' (bug de esta sesi
 });
 
 describe("negrita como PRIMER momento de la ficha — regresión: 'Recepción' (bug real de producción, 2026-09-24)", () => {
-  it("un momento no catalogado en negrita, como primera línea de la ficha, arranca el programa", () => {
+  it("un momento no catalogado en negrita, como primera línea DESPUÉS de la cabecera real, arranca el programa", () => {
     // Bug real: una ficha cuyo primer momento era simplemente "Recepción" (sin "de
     // Invitados"/"de feligreses", no está en MOMENTOS_CONOCIDOS) se perdía por completo,
     // junto con sus obras, porque antes solo el vocabulario podía arrancar el programa —
-    // la negrita solo contaba para momentos DENTRO de un programa ya empezado.
+    // la negrita solo contaba para momentos DENTRO de un programa ya empezado. La
+    // cabecera (Tipo de Evento/Día) va delante, como en la ficha real que motivó esto —
+    // ver también el describe de abajo para el caso contrario (sin cabecera delante).
     const evento = extraerEventoHeuristico([
+      l("Tipo de Evento: Boda"),
+      l("Día: 4 de septiembre de 2026"),
       l("Recepción", true),
       l("Aria de la Suite nº3 en Re mayor, J.S.Bach"),
       l("Introito"),
@@ -117,6 +121,26 @@ describe("negrita como PRIMER momento de la ficha — regresión: 'Recepción' (
       l("Recepción de feligreses"),
     ]);
     expect(evento.momentos.map((m) => m.nombre)).toEqual(["Recepción de feligreses"]);
+  });
+
+  it("una nota corta en negrita, SIN ninguna cabecera real vista antes, no arranca el programa (regresión: 'Hay Bautizo a las 11.30h', bug real, ficha 31.10.26 recibida en PDF)", () => {
+    // Bug real: "Hay Bautizo a las 11.30h" (negrita, 5 palabras, sin coma ni comillas,
+    // no está en MOMENTOS_CONOCIDOS) era literalmente la primera línea del documento,
+    // ANTES incluso de "Tipo de Evento:". Con la guarda vieja (cualquier negrita no
+    // catalogada arranca el programa) esto se colaba como el primer momento y
+    // arrastraba TODA la cabecera real (Tipo de Evento, Lugar, Oficia...) como si
+    // fueran "obras" suyas, porque una vez dentro del programa esLineaDeCabecera ya no
+    // se vuelve a comprobar. Ahora, una negrita no catalogada por vocabulario solo
+    // arranca el programa si ya se ha visto antes una línea de cabecera real.
+    const evento = extraerEventoHeuristico([
+      l("Hay Bautizo a las 11.30h", true),
+      l("Tipo de Evento: Boda"),
+      l("Lugar: Iglesia de San Miguel"),
+      l("Recepción de Invitados", true),
+      l("Ave María, F. Schubert"),
+    ]);
+    expect(evento.momentos.map((m) => m.nombre)).toEqual(["Recepción de Invitados"]);
+    expect(evento.momentos[0].obras).toEqual([{ titulo: "Ave María", compositor: "F. Schubert" }]);
   });
 });
 
@@ -169,12 +193,13 @@ describe("empiezaConMomentoConocido — regresión: 'Recepción de Invitados (32
     ]);
   });
 
-  it("una nota larga con coma que empieza igual que un momento genérico de una sola palabra NO se reconoce (bug real, ficha 05.10.26)", () => {
+  it("una nota larga que empieza igual que un momento genérico de una sola palabra NO se reconoce (bug real, ficha 05.10.26)", () => {
     // Bug real (contrario al anterior): "Entrada por calle de la Basílica, lateral
     // derecho de la iglesia. Abren media hora antes a menos que se solicite al
     // párroco." (negrita) empieza por el momento genérico "Entrada", pero es una nota
-    // de logística con coma, no un título — sin el guard de la coma, el salto del
-    // límite de 8 palabras la colaba como momento.
+    // de logística, no un título — el salto del límite de 8 palabras solo vale para
+    // frases de vocabulario de más de una palabra (ver empiezaConMomentoConocido);
+    // "entrada" sola no cuenta.
     const evento = extraerEventoHeuristico([
       l(
         "Entrada por calle de la Basílica, lateral derecho de la iglesia. Abren media hora antes a menos que se solicite al párroco.",
@@ -183,6 +208,25 @@ describe("empiezaConMomentoConocido — regresión: 'Recepción de Invitados (32
       l("Recepción de feligreses", true),
     ]);
     expect(evento.momentos.map((m) => m.nombre)).toEqual(["Recepción de feligreses"]);
+  });
+
+  it("un momento conocido con una nota pegada que SÍ lleva una coma también se reconoce (bug real, ficha 31.10.26 recibida en PDF)", () => {
+    // Bug real: se intentó arreglar el caso anterior exigiendo que la línea no llevara
+    // coma, pero eso rompía este caso real legítimo: "Recepción de Invitados (220
+    // Invitados) Comenzar a tocar, si se puede a las 12:20h" (negrita) es el título real
+    // pegado a una nota que SÍ tiene una coma ("si se puede") — se perdía entera. Exigir
+    // una frase de vocabulario de más de una palabra (en vez de "sin coma") distingue
+    // los dos casos reales sin este efecto secundario.
+    const evento = extraerEventoHeuristico([
+      l("Recepción de Invitados (220 Invitados) Comenzar a tocar, si se puede a las 12:20h", true),
+      l("Plaisir d'amour, J.Paul Martini"),
+      l("Entrada del Novio", true),
+    ]);
+    expect(evento.momentos.map((m) => m.nombre)).toEqual([
+      "Recepción de Invitados (220 Invitados) Comenzar a tocar, si se puede a las 12:20h",
+      "Entrada del Novio",
+    ]);
+    expect(evento.momentos[0].obras).toEqual([{ titulo: "Plaisir d'amour", compositor: "J.Paul Martini" }]);
   });
 });
 

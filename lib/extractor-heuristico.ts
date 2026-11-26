@@ -115,18 +115,30 @@ function pareceMomentoConocido(normalizada: string): boolean {
 
 /**
  * Como pareceMomentoConocido, pero solo la coincidencia exacta o por prefijo (sin el
- * `.includes()` genérico) — la señal fuerte que de verdad significa "esta línea ES un
- * momento conocido", usada para saltarse el límite de 8 palabras (ver esMomento, y el
- * guard de la coma ahí mismo). Bug real (ficha 10.10.26): "Recepción de Invitados (320
- * Invitados) Empezamos a tocar a las 12:20h" es el título real pegado a una nota de
- * horario en el mismo párrafo en negrita — 12 palabras, por encima del límite, aunque
- * empiece exactamente por un momento conocido. El límite de 8 palabras solo tiene
- * sentido como guarda cuando la ÚNICA señal es la negrita (sin vocabulario) — si ya hay
- * coincidencia de vocabulario por prefijo, es una señal demasiado fuerte para
- * descartarla solo por la longitud.
+ * `.includes()` genérico) Y solo con una frase de MÁS DE UNA PALABRA del vocabulario —
+ * la señal fuerte que de verdad significa "esta línea ES un momento conocido", usada
+ * para saltarse el límite de 8 palabras (ver esMomento). Bug real (ficha 10.10.26):
+ * "Recepción de Invitados (320 Invitados) Empezamos a tocar a las 12:20h" es el título
+ * real pegado a una nota de horario en el mismo párrafo en negrita — 12 palabras, por
+ * encima del límite, aunque empiece exactamente por un momento conocido. El límite de 8
+ * palabras solo tiene sentido como guarda cuando la ÚNICA señal es la negrita (sin
+ * vocabulario) — si ya hay coincidencia de vocabulario por prefijo, es una señal
+ * demasiado fuerte para descartarla solo por la longitud.
+ *
+ * El filtro de "más de una palabra" (antes era un filtro de "sin coma", ver abajo) es
+ * necesario porque algunos momentos del vocabulario son una sola palabra muy genérica
+ * ("entrada", "salida", "santo"): una nota de logística puede empezar igual sin ser el
+ * título de nada — bug real (ficha 05.10.26): "Entrada por calle de la Basílica,
+ * lateral derecho de la iglesia..." (negrita) no es el momento "Entrada". Se intentó
+ * primero exigir que la línea no llevara coma, pero eso rompía casos reales legítimos
+ * donde la nota pegada al título SÍ lleva una coma (bug real, ficha 31.10.26, PDF por
+ * WhatsApp: "Recepción de Invitados (220 Invitados) Comenzar a tocar, si se puede a las
+ * 12:20h" se perdía entera por la coma de "si se puede") — exigir una frase de más de
+ * una palabra del vocabulario distingue los dos casos reales sin ese efecto secundario,
+ * porque los momentos de una sola palabra son justamente los más genéricos/ambiguos.
  */
 function empiezaConMomentoConocido(normalizada: string): boolean {
-  return MOMENTOS_CONOCIDOS.some((m) => normalizada === m || normalizada.startsWith(m + " "));
+  return MOMENTOS_CONOCIDOS.some((m) => m.includes(" ") && (normalizada === m || normalizada.startsWith(m + " ")));
 }
 
 /**
@@ -159,15 +171,10 @@ function pareceObraConCompositor(lineaOriginal: string): boolean {
 function esMomento(lineaOriginal: string, normalizada: string, negrita: boolean): boolean {
   if (CARACTERES_COMILLA.test(lineaOriginal)) return false;
   if (pareceObraConCompositor(lineaOriginal)) return false;
-  // El salto del límite de 8 palabras (empiezaConMomentoConocido) solo vale sin coma:
-  // una nota larga puede empezar igual que un momento genérico de una sola palabra
-  // ("Entrada", "Salida") y seguir con una explicación real, no con un título — bug
-  // real (ficha 05.10.26): "Entrada por calle de la Basílica, lateral derecho de la
-  // iglesia. Abren media hora antes..." (negrita) no es el momento "Entrada", es una
-  // indicación de logística. El título real pegado a una nota ("Recepción de
-  // Invitados (320 Invitados) Empezamos a tocar...") nunca lleva coma en las fichas
-  // reales de este proyecto — la coma sí la lleva casi siempre una nota aparte.
-  if (!lineaOriginal.includes(",") && empiezaConMomentoConocido(normalizada)) return true;
+  // El salto del límite de 8 palabras solo vale si la coincidencia es con una frase de
+  // vocabulario de más de una palabra (ver el comentario de empiezaConMomentoConocido
+  // para los dos bugs reales que esto distingue).
+  if (empiezaConMomentoConocido(normalizada)) return true;
   if (normalizada.split(" ").length > 8) return false;
   if (pareceMomentoConocido(normalizada)) return true;
   return negrita;
@@ -299,16 +306,28 @@ export function extraerEventoHeuristico(lineas: LineaFicha[]): EventoExtraido {
   const momentos: MomentoExtraido[] = [];
   let momentoActual: MomentoExtraido | null = null;
   let dentroDelPrograma = false;
+  let cabeceraVista = false;
 
   for (const { texto: linea, negrita } of lineas) {
     const normalizada = normalizarLinea(linea);
 
     if (esLineaDeTabla(linea) || esFinDelPrograma(normalizada)) break;
     if (!dentroDelPrograma) {
-      if (esLineaDeCabecera(normalizada)) continue;
+      if (esLineaDeCabecera(normalizada)) {
+        cabeceraVista = true;
+        continue;
+      }
       // Ya pasado el filtro de cabecera: la negrita también puede marcar el primer
       // momento de la ficha, igual que a cualquier otro (ver comentario de esMomento).
       if (!esMomento(linea, normalizada, negrita)) continue;
+      // Pero si la línea en negrita NO coincide con ningún momento conocido por
+      // vocabulario, solo vale para arrancar el programa si ya hemos visto antes algún
+      // campo real de cabecera — si no, es más probable que sea una nota editorial
+      // suelta ANTES de la cabecera. Bug real (ficha 31.10.26, PDF por WhatsApp): "Hay
+      // Bautizo a las 11.30h" (negrita, la primerísima línea del documento, antes
+      // incluso de "Tipo de Evento:") arrancaba el programa y arrastraba toda la
+      // cabecera real (Tipo de Evento, Lugar, Oficia...) como si fueran "obras" suyas.
+      if (!cabeceraVista && !pareceMomentoConocido(normalizada)) continue;
       dentroDelPrograma = true;
     }
 

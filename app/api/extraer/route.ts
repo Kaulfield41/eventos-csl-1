@@ -1,5 +1,6 @@
 import { extraerLineasDocx, lineasDeTexto, type LineaFicha } from "@/lib/docx";
 import { extraerTextoDoc } from "@/lib/doc-legacy";
+import { extraerLineasPdf } from "@/lib/pdf";
 import { extraerEventoHeuristico } from "@/lib/extractor-heuristico";
 
 export const runtime = "nodejs";
@@ -20,8 +21,8 @@ export async function POST(request: Request) {
 
   const nombre = ficha.name;
   const extension = nombre.toLowerCase().split(".").pop();
-  if (extension !== "docx" && extension !== "doc") {
-    return Response.json({ error: "Solo se admiten archivos .docx o .doc." }, { status: 400 });
+  if (extension !== "docx" && extension !== "doc" && extension !== "pdf") {
+    return Response.json({ error: "Solo se admiten archivos .docx, .doc o .pdf." }, { status: 400 });
   }
 
   const buffer = Buffer.from(await ficha.arrayBuffer());
@@ -31,6 +32,11 @@ export async function POST(request: Request) {
   try {
     if (extension === "docx") {
       lineas = await extraerLineasDocx(buffer);
+      texto = lineas.map((l) => l.texto).join("\n");
+    } else if (extension === "pdf") {
+      // Ficha recibida por WhatsApp en vez de email: llega como PDF, no como .docx — ver
+      // lib/pdf.ts para cómo se detecta la negrita (no hay <w:b/> en un PDF).
+      lineas = await extraerLineasPdf(buffer);
       texto = lineas.map((l) => l.texto).join("\n");
     } else {
       texto = await extraerTextoDoc(buffer);
